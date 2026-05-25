@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="lv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Latvju Raksti — Rūtiņu Tāfele</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=Crimson+Pro:wght@300;400;600&display=swap');
+:root {
+  --bg:     #e8efe0;
+  --header: #2d4a28;
+  --acc:    #5a8a3c;
+  --acc2:   #8fbc5a;
+  --gold:   #c8a820;
+  --cream:  #f4f8ec;
+  --grid:   #a8bc90;
+  --text:   #1e2e14;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  background: var(--bg);
+  font-family: 'Crimson Pro', Georgia, serif;
+  color: var(--text);
+  overflow: hidden;
+}
+body { display: flex; flex-direction: column; }
+
+.stripe {
+  height: 5px; flex-shrink: 0;
+  background: repeating-linear-gradient(90deg,
+    var(--acc) 0 16px, #b03020 16px 32px,
+    var(--gold) 32px 48px, var(--acc2) 48px 64px);
+}
+
+header {
+  flex-shrink: 0;
+  background: var(--header);
+  color: #e8f4d8;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 3px solid var(--acc2);
+  gap: 10px;
+  flex-wrap: wrap;
+}
+header h1 {
+  font-family: 'IM Fell English', serif;
+  font-size: 1.3rem;
+  letter-spacing: .05em;
+  white-space: nowrap;
+}
+header h1 span { color: var(--gold); }
+
+.controls {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.sbtn {
+  background: rgba(255,255,255,.1);
+  border: 1.5px solid var(--acc2);
+  color: #e8f4d8;
+  padding: 4px 11px;
+  border-radius: 3px;
+  cursor: pointer;
+  font-family: 'Crimson Pro', serif;
+  font-size: .83rem;
+  transition: background .15s;
+}
+.sbtn:hover, .sbtn.on { background: var(--acc2); color: var(--header); }
+
+.sbtn.red   { border-color: #e06050; }
+.sbtn.red:hover { background: #c04030; color: #fff; }
+
+.palette { display: flex; gap: 5px; align-items: center; }
+.dot {
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2.5px solid transparent;
+  transition: transform .15s, border-color .15s;
+  flex-shrink: 0;
+}
+.dot:hover { transform: scale(1.2); }
+.dot.on    { border-color: #fff; transform: scale(1.2); }
+
+.canvas-wrap {
+  flex: 1;
+  overflow: hidden;
+  background: var(--cream);
+  position: relative;
+  cursor: crosshair;
+}
+#gc { display: block; }
+</style>
+</head>
+<body>
+
+<div class="stripe"></div>
+
+<header>
+  <h1>Latvju <span>Raksti</span> — Rūtiņu Tāfele</h1>
+  <div class="controls">
+    <span style="font-size:.78rem;opacity:.65;">Rūtiņas:</span>
+    <button class="sbtn" id="bLg" onclick="setSize('large')">Lielas</button>
+    <button class="sbtn on" id="bMd" onclick="setSize('medium')">Vidējas</button>
+    <button class="sbtn" id="bSm" onclick="setSize('small')">Mazas</button>
+
+    <div class="palette" id="pal"></div>
+
+    <button class="sbtn on" id="bFill"  onclick="setTool('fill')">■ Krāsot</button>
+    <button class="sbtn"    id="bErase" onclick="setTool('erase')">⌫ Dzēst</button>
+    <button class="sbtn red" onclick="askClear()">🗑 Notīrīt</button>
+  </div>
+</header>
+
+<div class="canvas-wrap" id="wrap">
+  <canvas id="gc"></canvas>
+</div>
+
+<script>
+// ── palette ──────────────────────────────────────────────────────
+const COLORS = [
+  { hex: '#b03020', name: 'Sarkans'   },
+  { hex: '#1e2e14', name: 'Tumšzaļš'  },
+  { hex: '#5a8a3c', name: 'Zaļš'      },
+  { hex: '#c8a820', name: 'Zelts'     },
+  { hex: '#1a3a6a', name: 'Zils'      },
+  { hex: '#2a1a0a', name: 'Brūns'     },
+  { hex: '#888888', name: 'Pelēks'    },
+  { hex: '#ffffff', name: 'Balts'     },
+];
+
+// ── state ────────────────────────────────────────────────────────
+const HALF = { large: 22, medium: 14, small: 9 };
+let sizeName  = 'medium';
+let tool      = 'fill';
+let color     = COLORS[0].hex;
+let painting  = false;
+let lastKey   = null;
+const filled  = {};          // key → hex string
+
+// ── canvas refs ──────────────────────────────────────────────────
+const canvas = document.getElementById('gc');
+const ctx    = canvas.getContext('2d');
+const wrap   = document.getElementById('wrap');
+
+// ── grid math ────────────────────────────────────────────────────
+let H;   // half-diagonal of each diamond
+
+function cellXY(col, row) {
+  return {
+    x: col * H * 2 + (row & 1) * H,
+    y: (row - 1) * H          // start 1 row above top edge
+  };
+}
+
+function hit(px, py) {
+  const ar = Math.round((py / H) + 1);
+  const ac = Math.round((px - (ar & 1) * H) / (H * 2));
+  let best = null, bd = 2;
+  for (let dr = -2; dr <= 2; dr++) {
+    for (let dc = -2; dc <= 2; dc++) {
+      const r = ar + dr, c = ac + dc;
+      const { x, y } = cellXY(c, r);
+      const d = Math.abs(px - x) / H + Math.abs(py - y) / H;
+      if (d <= 1.01 && d < bd) { bd = d; best = c + '_' + r; }
+    }
+  }
+  return best;
+}
+
+// ── draw ─────────────────────────────────────────────────────────
+function drawDiamond(cx, cy, r) {
+  ctx.beginPath();
+  ctx.moveTo(cx,     cy - r);
+  ctx.lineTo(cx + r, cy    );
+  ctx.lineTo(cx,     cy + r);
+  ctx.lineTo(cx - r, cy    );
+  ctx.closePath();
+}
+
+function redraw() {
+  const W = canvas.width, Ht = canvas.height;
+  ctx.clearRect(0, 0, W, Ht);
+  const cols = Math.ceil(W  / H) + 4;
+  const rows = Math.ceil(Ht / H) + 4;
+
+  for (let row = -1; row < rows; row++) {
+    for (let col = -1; col < cols; col++) {
+      const { x, y } = cellXY(col, row);
+      if (x + H < 0 || x - H > W || y + H < 0 || y - H > Ht) continue;
+      const key = col + '_' + row;
+      drawDiamond(x, y, H);
+      if (filled[key]) {
+        ctx.fillStyle = filled[key];
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,.22)';
+        ctx.lineWidth = 0.6;
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#a8bc90';
+        ctx.lineWidth = 0.7;
+        ctx.stroke();
+      }
+    }
+  }
+}
+
+function resize() {
+  H = HALF[sizeName];
+  canvas.width  = wrap.clientWidth;
+  canvas.height = wrap.clientHeight;
+  redraw();
+}
+
+// ── paint ────────────────────────────────────────────────────────
+function paint(px, py) {
+  const key = hit(px, py);
+  if (!key || key === lastKey) return;
+  lastKey = key;
+  if (tool === 'erase') delete filled[key];
+  else                  filled[key] = color;
+  redraw();
+}
+
+// ── pointer helpers ──────────────────────────────────────────────
+function pxy(e) {
+  const r = canvas.getBoundingClientRect();
+  const s = e.touches ? e.touches[0] : e;
+  return { x: s.clientX - r.left, y: s.clientY - r.top };
+}
+
+canvas.addEventListener('mousedown',  e => { e.preventDefault(); painting = true; lastKey = null; const p = pxy(e); paint(p.x, p.y); });
+canvas.addEventListener('mousemove',  e => { if (!painting) return; const p = pxy(e); paint(p.x, p.y); });
+canvas.addEventListener('touchstart', e => { e.preventDefault(); painting = true; lastKey = null; const p = pxy(e); paint(p.x, p.y); }, { passive: false });
+canvas.addEventListener('touchmove',  e => { e.preventDefault(); const p = pxy(e); paint(p.x, p.y); }, { passive: false });
+window.addEventListener('mouseup',  () => painting = false);
+window.addEventListener('touchend', () => painting = false);
+
+// ── controls ─────────────────────────────────────────────────────
+function setSize(s) {
+  sizeName = s;
+  ['bLg','bMd','bSm'].forEach(id => document.getElementById(id).classList.remove('on'));
+  document.getElementById({ large:'bLg', medium:'bMd', small:'bSm' }[s]).classList.add('on');
+  resize();
+}
+
+function setTool(t) {
+  tool = t;
+  document.getElementById('bFill' ).classList.toggle('on', t === 'fill');
+  document.getElementById('bErase').classList.toggle('on', t === 'erase');
+}
+
+function askClear() {
+  if (confirm('Notīrīt visu tāfeli?')) {
+    for (const k in filled) delete filled[k];
+    redraw();
+  }
+}
+
+// ── palette build ─────────────────────────────────────────────────
+(function buildPalette() {
+  const pal = document.getElementById('pal');
+  COLORS.forEach((c, i) => {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i === 0 ? ' on' : '');
+    d.style.background = c.hex;
+    if (c.hex === '#ffffff') d.style.boxShadow = 'inset 0 0 0 1px #999';
+    d.title = c.name;
+    d.addEventListener('click', () => {
+      document.querySelectorAll('.dot').forEach(x => x.classList.remove('on'));
+      d.classList.add('on');
+      color = c.hex;
+      if (tool === 'erase') setTool('fill');
+    });
+    pal.appendChild(d);
+  });
+})();
+
+// ── init ──────────────────────────────────────────────────────────
+window.addEventListener('resize', resize);
+resize();
+</script>
+</body>
+</html>
