@@ -18,13 +18,21 @@
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
-  height: 100%;
-  background: var(--bg);
+  width: 100%; height: 100%;
+  background: var(--header);
   font-family: 'Crimson Pro', Georgia, serif;
   color: var(--text);
   overflow: hidden;
 }
-body { display: flex; flex-direction: column; }
+/* ── 16:9 APP (1600×900, mērogojas uz ekrāna izmēru) ── */
+#app {
+  position: absolute; top: 0; left: 0;
+  width: 1600px; height: 900px;
+  transform-origin: 0 0;
+  background: var(--bg);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
 
 .stripe {
   height: 5px; flex-shrink: 0;
@@ -37,17 +45,17 @@ header {
   flex-shrink: 0;
   background: var(--header);
   color: #e8f4d8;
-  padding: 8px 16px;
+  height: 64px;
+  padding: 0 20px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 3px solid var(--acc2);
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 14px;
 }
 header h1 {
   font-family: 'IM Fell English', serif;
-  font-size: 1.3rem;
+  font-size: 30px;
   letter-spacing: .05em;
   white-space: nowrap;
 }
@@ -55,20 +63,21 @@ header h1 span { color: var(--gold); }
 
 .controls {
   display: flex;
-  gap: 7px;
+  gap: 10px;
   align-items: center;
-  flex-wrap: wrap;
 }
+.ctl-lbl { font-size: 16px; opacity: .7; color: #e8f4d8; }
+.sep { width: 1px; height: 30px; background: rgba(232,244,216,.25); margin: 0 4px; }
 
 .sbtn {
   background: rgba(255,255,255,.1);
   border: 1.5px solid var(--acc2);
   color: #e8f4d8;
-  padding: 4px 11px;
-  border-radius: 3px;
+  padding: 6px 15px;
+  border-radius: 4px;
   cursor: pointer;
   font-family: 'Crimson Pro', serif;
-  font-size: .83rem;
+  font-size: 18px;
   transition: background .15s;
 }
 .sbtn:hover, .sbtn.on { background: var(--acc2); color: var(--header); }
@@ -76,9 +85,9 @@ header h1 span { color: var(--gold); }
 .sbtn.red   { border-color: #e06050; }
 .sbtn.red:hover { background: #c04030; color: #fff; }
 
-.palette { display: flex; gap: 5px; align-items: center; }
+.palette { display: flex; gap: 8px; align-items: center; }
 .dot {
-  width: 22px; height: 22px;
+  width: 32px; height: 32px;
   border-radius: 50%;
   cursor: pointer;
   border: 2.5px solid transparent;
@@ -90,27 +99,47 @@ header h1 span { color: var(--gold); }
 
 .canvas-wrap {
   flex: 1;
+  min-height: 0;
   overflow: hidden;
   background: var(--cream);
   position: relative;
   cursor: crosshair;
 }
-#gc { display: block; }
+#gc { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ── APAKŠJOSLA ── */
+.bottom-bar {
+  flex-shrink: 0;
+  height: 56px;
+  background: var(--header);
+  border-top: 3px solid var(--acc2);
+  display: flex; align-items: center; gap: 12px;
+  padding: 0 20px;
+  color: #e8f4d8;
+}
+.hint { font-size: 17px; opacity: .75; font-style: italic; }
+.bottom-bar .spacer { flex: 1; }
+.sbtn.fs { background: var(--gold); border-color: var(--gold); color: var(--header); font-weight: 600; }
+.sbtn.fs:hover { background: #e0c040; border-color: #e0c040; }
 </style>
 </head>
 <body>
+
+<div id="app">
 
 <div class="stripe"></div>
 
 <header>
   <h1>Latvju <span>Raksti</span> — Rūtiņu Tāfele</h1>
   <div class="controls">
-    <span style="font-size:.78rem;opacity:.65;">Rūtiņas:</span>
+    <span class="ctl-lbl">Rūtiņas:</span>
     <button class="sbtn" id="bLg" onclick="setSize('large')">Lielas</button>
     <button class="sbtn on" id="bMd" onclick="setSize('medium')">Vidējas</button>
     <button class="sbtn" id="bSm" onclick="setSize('small')">Mazas</button>
 
+    <div class="sep"></div>
     <div class="palette" id="pal"></div>
+    <div class="sep"></div>
 
     <button class="sbtn on" id="bFill"  onclick="setTool('fill')">■ Krāsot</button>
     <button class="sbtn"    id="bErase" onclick="setTool('erase')">⌫ Dzēst</button>
@@ -121,6 +150,14 @@ header h1 span { color: var(--gold); }
 <div class="canvas-wrap" id="wrap">
   <canvas id="gc"></canvas>
 </div>
+
+<div class="bottom-bar">
+  <span class="hint">Izvēlies krāsu un velc pa rūtiņām, lai veidotu rakstu.</span>
+  <span class="spacer"></span>
+  <button class="sbtn fs" id="fs-btn" onclick="toggleFullscreen()">⛶ Atvērt pilnekrānu</button>
+</div>
+
+</div><!-- /app -->
 
 <script>
 // ── palette ──────────────────────────────────────────────────────
@@ -136,7 +173,8 @@ const COLORS = [
 ];
 
 // ── state ────────────────────────────────────────────────────────
-const HALF = { large: 22, medium: 14, small: 9 };
+const HALF = { large: 32, medium: 21, small: 14 };
+let APP_SCALE = 1;
 let sizeName  = 'medium';
 let tool      = 'fill';
 let color     = COLORS[0].hex;
@@ -184,8 +222,11 @@ function drawDiamond(cx, cy, r) {
   ctx.closePath();
 }
 
+let LW = 0, LH = 0;   // loģiskais (nemainīgais) laukuma izmērs
 function redraw() {
-  const W = canvas.width, Ht = canvas.height;
+  const W = LW, Ht = LH;
+  const k = canvas.width / LW;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
   ctx.clearRect(0, 0, W, Ht);
   const cols = Math.ceil(W  / H) + 4;
   const rows = Math.ceil(Ht / H) + 4;
@@ -213,8 +254,11 @@ function redraw() {
 
 function resize() {
   H = HALF[sizeName];
-  canvas.width  = wrap.clientWidth;
-  canvas.height = wrap.clientHeight;
+  LW = wrap.clientWidth;      // nemainās — #app vienmēr 1600×900
+  LH = wrap.clientHeight;
+  const k = APP_SCALE * (window.devicePixelRatio || 1);  // asums jebkurā ekrānā
+  canvas.width  = Math.round(LW * k);
+  canvas.height = Math.round(LH * k);
   redraw();
 }
 
@@ -232,7 +276,7 @@ function paint(px, py) {
 function pxy(e) {
   const r = canvas.getBoundingClientRect();
   const s = e.touches ? e.touches[0] : e;
-  return { x: s.clientX - r.left, y: s.clientY - r.top };
+  return { x: (s.clientX - r.left) / APP_SCALE, y: (s.clientY - r.top) / APP_SCALE };
 }
 
 canvas.addEventListener('mousedown',  e => { e.preventDefault(); painting = true; lastKey = null; const p = pxy(e); paint(p.x, p.y); });
@@ -283,8 +327,41 @@ function askClear() {
 })();
 
 // ── init ──────────────────────────────────────────────────────────
-window.addEventListener('resize', resize);
-resize();
+// ── 16:9 mērogošana ──────────────────────────────────────────────
+function fitApp() {
+  const app = document.getElementById('app');
+  const W = window.innerWidth, Hh = window.innerHeight;
+  APP_SCALE = Math.min(W / 1600, Hh / 900);
+  app.style.transform = `scale(${APP_SCALE})`;
+  app.style.left = Math.max(0, (W - 1600 * APP_SCALE) / 2) + 'px';
+  app.style.top  = Math.max(0, (Hh - 900 * APP_SCALE) / 2) + 'px';
+  resize();
+}
+
+// ── pilnekrāns ───────────────────────────────────────────────────
+function isFullscreen() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function toggleFullscreen() {
+  const el = document.documentElement;
+  if (isFullscreen()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  const canFs = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+  const req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (canFs && req) { const p = req.call(el); if (p && p.catch) p.catch(fsFallback); }
+  else fsFallback();
+}
+function fsFallback() {
+  if (confirm('Pilnekrāna režīms šajā lapā nav atļauts.\nAtvērt rīku jaunā cilnē? (Jau uzzīmētais netiks pārnests.)'))
+    window.open(location.href, '_blank');
+}
+function updateFsBtn() {
+  document.getElementById('fs-btn').textContent = isFullscreen() ? '✕ Iziet no pilnekrāna' : '⛶ Atvērt pilnekrānu';
+  setTimeout(fitApp, 60);
+}
+document.addEventListener('fullscreenchange', updateFsBtn);
+document.addEventListener('webkitfullscreenchange', updateFsBtn);
+
+// ── init ─────────────────────────────────────────────────────────
+window.addEventListener('resize', fitApp);
+fitApp();
 </script>
 </body>
 </html>
